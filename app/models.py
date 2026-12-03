@@ -15,8 +15,15 @@ def _validate_word_text(value: str) -> str:
     return value
 
 
+def _strip_required_text(value: str) -> str:
+    stripped = value.strip()
+    if not stripped:
+        raise ValueError("text cannot be blank")
+    return stripped
+
+
 WordText = Annotated[str, AfterValidator(_validate_word_text)]
-RequiredText = Annotated[WordText, StringConstraints(strip_whitespace=True, min_length=1)]
+RequiredText = Annotated[WordText, AfterValidator(_strip_required_text)]
 CurrencyCode = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z]{3}$")]
 
 
