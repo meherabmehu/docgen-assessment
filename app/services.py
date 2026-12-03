@@ -1,9 +1,10 @@
 """Builds the template context and renders the Word document."""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from docxtpl import DocxTemplate
 
@@ -61,14 +62,43 @@ def render_document(context):
 
 
 def convert_to_pdf(docx_path):
-    """Convert a .docx file to PDF with LibreOffice (if installed). Returns the PDF path or None."""
+    """Publish a complete PDF when a local converter succeeds."""
     soffice = shutil.which("soffice") or shutil.which("libreoffice")
-    if not soffice:
+    word = None
+    if not soffice and os.name == "nt" and os.getenv("DOCGEN_WORD_PDF") == "1":
+        word = shutil.which("powershell.exe")
+    if not soffice and not word:
         return None
-    subprocess.run(
-        [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(Path(docx_path).parent), str(docx_path)],
-        check=True,
-        capture_output=True,
-    )
-    pdf_path = Path(docx_path).with_suffix(".pdf")
-    return pdf_path if pdf_path.exists() else None
+
+    source = Path(docx_path).absolute()
+    destination = source.with_suffix(".pdf")
+    try:
+        with TemporaryDirectory(prefix=".pdf-", dir=source.parent) as scratch:
+            scratch_path = Path(scratch)
+            converted = scratch_path / destination.name
+            environment = None
+            if soffice:
+                profile = (scratch_path / "profile").as_uri()
+                command = [
+                    soffice, f"-env:UserInstallation={profile}", "--headless", "--convert-to",
+                    "pdf", "--outdir", scratch, str(source),
+                ]
+            else:
+                script = Path(__file__).with_name("export_word_pdf.ps1").read_text(encoding="utf-8")
+                command = [word, "-NoProfile", "-NonInteractive", "-Command", script]
+                environment = os.environ | {
+                    "DOCGEN_WORD_INPUT": str(source), "DOCGEN_WORD_OUTPUT": str(converted),
+                }
+            subprocess.run(
+                command, check=True, capture_output=True, timeout=30, env=environment,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            with converted.open("rb") as file:
+                header = file.read(5)
+                size = file.seek(0, os.SEEK_END)
+                file.seek(max(size - 1024, 0))
+                if header != b"%PDF-" or not file.read().rstrip().endswith(b"%%EOF"):
+                    return None
+            return converted.replace(destination)
+    except (OSError, subprocess.SubprocessError):
+        return None

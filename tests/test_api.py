@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
@@ -214,3 +215,49 @@ def test_report_endpoint_returns_twelve_months_and_validates_year(client):
     assert months[10] == {"month": "2026-11", "document_count": 1, "total_amount": 15.75}
     assert sum(month["document_count"] for month in months) == 1
     assert client.get("/reports/monthly?year=0").status_code == 422
+
+
+def test_pdf_request_keeps_the_docx_when_no_converter_is_available(client, monkeypatch):
+    monkeypatch.setattr(services.shutil, "which", lambda _name: None)
+    response = client.post("/generate", json=valid_request(include_pdf=True))
+
+    assert response.status_code == 200
+    document = response.json()
+    assert document["pdf_path"] is None
+    assert client.get(f"/documents/{document['id']}/download").status_code == 200
+    assert client.get(f"/documents/{document['id']}/download?format=pdf").status_code == 404
+
+
+def test_pdf_request_and_download_preserve_converter_bytes(client, monkeypatch):
+    pdf = b"%PDF-1.7\nconverter test bytes\n%%EOF\n"
+
+    def run_converter(command, **options):
+        output = Path(command[command.index("--outdir") + 1])
+        (output / Path(command[-1]).with_suffix(".pdf").name).write_bytes(pdf)
+
+    monkeypatch.setattr(services.shutil, "which", lambda name: name)
+    monkeypatch.setattr(services.subprocess, "run", run_converter)
+    response = client.post("/generate", json=valid_request(include_pdf=True))
+
+    assert response.status_code == 200
+    document = response.json()
+    assert Path(document["pdf_path"]).read_bytes() == pdf
+    download = client.get(f"/documents/{document['id']}/download?format=pdf")
+    assert download.status_code == 200
+    assert download.headers["content-type"] == "application/pdf"
+    assert download.content == pdf
+
+
+def test_pdf_conversion_timeout_cleans_partial_output(client, monkeypatch):
+    def fail_converter(command, **options):
+        output = Path(command[command.index("--outdir") + 1])
+        (output / Path(command[-1]).with_suffix(".pdf").name).write_bytes(b"incomplete")
+        raise subprocess.TimeoutExpired(command, options["timeout"])
+
+    monkeypatch.setattr(services.shutil, "which", lambda name: name)
+    monkeypatch.setattr(services.subprocess, "run", fail_converter)
+    response = client.post("/generate", json=valid_request(include_pdf=True))
+
+    assert response.status_code == 200
+    assert response.json()["pdf_path"] is None
+    assert [path.suffix for path in services.OUTPUT_DIR.iterdir()] == [".docx"]
