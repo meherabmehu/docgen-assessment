@@ -67,3 +67,18 @@ def test_failed_legacy_backfill_rolls_back_the_schema_change(tmp_path):
         columns = [row[1] for row in conn.execute("PRAGMA table_info(documents)")]
         assert "application_date" not in columns
         assert conn.execute("SELECT * FROM documents").fetchall() == [original]
+
+
+def test_monthly_aggregation_uses_application_date_and_includes_empty_months(tmp_path):
+    path = tmp_path / "documents.db"
+    create_legacy_database(path)
+    db.init_db(path)
+    for value, day in [(0.1, "2026-01-01"), (0.2, "2026-01-31"), (2.75, "2026-12-31"), (9, "2025-12-31")]:
+        db.save_document("Example", "output/new.docx", value, path, application_date=day)
+
+    report = db.monthly_report(2026, path)
+    assert [entry["month"] for entry in report] == [f"2026-{month:02d}" for month in range(1, 13)]
+    assert report[0] == {"month": "2026-01", "document_count": 2, "total_amount": 0.3}
+    assert report[1] == {"month": "2026-02", "document_count": 0, "total_amount": 0}
+    assert report[2] == {"month": "2026-03", "document_count": 1, "total_amount": 35.25}
+    assert report[11] == {"month": "2026-12", "document_count": 1, "total_amount": 2.75}

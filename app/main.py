@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -58,3 +58,9 @@ def documents(name: Optional[str] = None):
     if name:
         return db.search_documents(name)
     return db.list_documents()
+
+
+@app.get("/reports/monthly")
+def monthly_report(year: int = Query(ge=1, le=9999)):
+    """Return nominal totals grouped by application month, with no currency conversion."""
+    return db.monthly_report(year)

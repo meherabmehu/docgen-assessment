@@ -85,3 +85,35 @@ def get_document(doc_id, db_path=None):
     with closing(get_connection(db_path)) as conn:
         row = conn.execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
     return dict(row) if row else None
+
+
+def monthly_report(year, db_path=None):
+    """Count documents and sum nominal amounts in cents, including empty months."""
+    year_text = f"{year:04d}"
+    with closing(get_connection(db_path)) as conn:
+        rows = conn.execute(
+            """
+            WITH RECURSIVE month_numbers(number) AS (
+                VALUES (1)
+                UNION ALL
+                SELECT number + 1 FROM month_numbers WHERE number < 12
+            ),
+            calendar AS (
+                SELECT printf('%s-%02d', :year, number) AS month FROM month_numbers
+            ),
+            totals AS (
+                SELECT substr(application_date, 1, 7) AS month,
+                       count(*) AS document_count,
+                       sum(cast(round(total_amount * 100) AS INTEGER)) / 100.0 AS total_amount
+                FROM documents
+                WHERE application_date BETWEEN :start AND :end
+                GROUP BY substr(application_date, 1, 7)
+            )
+            SELECT calendar.month, coalesce(totals.document_count, 0) AS document_count,
+                   coalesce(totals.total_amount, 0.0) AS total_amount
+            FROM calendar LEFT JOIN totals USING (month)
+            ORDER BY calendar.month
+            """,
+            {"year": year_text, "start": f"{year_text}-01-01", "end": f"{year_text}-12-31"},
+        ).fetchall()
+    return [dict(row) for row in rows]
