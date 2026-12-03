@@ -1,5 +1,7 @@
 from pathlib import PureWindowsPath
+from unittest.mock import Mock
 
+from app import db
 from app.utils import safe_filename
 
 
@@ -18,3 +20,26 @@ def test_filename_handles_windows_device_names_and_long_input():
         assert PureWindowsPath(filename).name == filename
         assert len(filename.encode("utf-8")) <= 255
         assert filename.endswith(".docx")
+
+
+def test_document_search_binds_the_search_term(monkeypatch):
+    connection = Mock()
+    connection.execute.return_value.fetchall.return_value = []
+    monkeypatch.setattr(db, "get_connection", lambda path: connection)
+    term = "O'Brien"
+
+    assert db.search_documents(term) == []
+    sql, parameters = connection.execute.call_args.args
+    assert "?" in sql
+    assert term not in sql
+    assert parameters == (term,)
+
+
+def test_document_search_handles_apostrophes_and_wildcards_literally(tmp_path):
+    path = tmp_path / "search.db"
+    db.init_db(path)
+    target = db.save_document("O'Brien_100%", "one.docx", 1, db_path=path)
+    db.save_document("OBrienX100X", "two.docx", 1, db_path=path)
+
+    assert [record["id"] for record in db.search_documents("O'BRIEN", path)] == [target]
+    assert [record["id"] for record in db.search_documents("_100%", path)] == [target]

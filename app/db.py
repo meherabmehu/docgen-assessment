@@ -55,8 +55,10 @@ def list_documents(db_path=None):
 def search_documents(name, db_path=None):
     """Return records whose applicant name contains `name` (case-insensitive)."""
     conn = get_connection(db_path)
-    query = f"SELECT * FROM documents WHERE applicant_name LIKE '%{name}%' ORDER BY id DESC"
-    rows = conn.execute(query).fetchall()
+    rows = conn.execute(
+        "SELECT * FROM documents WHERE instr(lower(applicant_name), lower(?)) > 0 ORDER BY id DESC",
+        (name,),
+    ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
 
