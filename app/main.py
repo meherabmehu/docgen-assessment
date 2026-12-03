@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import FastAPI
@@ -8,9 +9,13 @@ from app import db
 from app.models import ApplicationRequest
 from app.services import build_context, render_document
 
-app = FastAPI(title="Application Document Generator")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init_db()
+    yield
 
-db.init_db()
+
+app = FastAPI(title="Application Document Generator", lifespan=lifespan)
 
 
 @app.exception_handler(RequestValidationError)
@@ -34,7 +39,10 @@ def generate(request: ApplicationRequest):
     context = build_context(data)
     file_path = render_document(context)
     try:
-        doc_id = db.save_document(context["applicant_name"], str(file_path), context["total"])
+        doc_id = db.save_document(
+            context["applicant_name"], str(file_path), context["total"],
+            application_date=request.application_date,
+        )
     except Exception:
         file_path.unlink(missing_ok=True)
         raise
