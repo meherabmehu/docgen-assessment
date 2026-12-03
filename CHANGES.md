@@ -1,74 +1,112 @@
 # Assessment changes
 
-## Reported bugs
+See [RUNBOOK.md](RUNBOOK.md) for setup, API examples, and reproducible checks. [NOTES.md](NOTES.md) describes the original request flow. Commit IDs below refer to the [public main history](https://github.com/meherabmehu/docgen-assessment/commits/main).
 
-| Bug | Where | Root cause | Implemented fix |
-| --- | --- | --- | --- |
-| Startup failure | `app/services.py`, module import | The distribution exports `docxtpl`. The code imported `docx_tpl`. | Import `DocxTemplate` from `docxtpl`. |
-| Understated total | `app/utils.py`, `calculate_total()` | The loop stopped at `len(items) - 1`, omitting the last fee. | Sum every fee, including a single-item request. |
-| Dropped paisa | `app/utils.py`, `format_amount()` | Conversion to `int` truncated any fractional part. | Format with grouping and exactly two decimal places. |
-| Wrong date | `app/utils.py`, `format_date()` | `%M` prints minutes. | Use `%m` for the calendar month. |
-| Missing address crash | `app/services.py`, `build_context()` | The request model supplied `None`, then the helper called `.strip()` on it. | Normalize omitted and null addresses to an empty display value. |
-| Swapped names and paths | `app/db.py`, `save_document()` | The first two bound values were in the opposite order from the columns. | Bind each value to its own column for new records. Historical repair is an explicit separate operation. |
-| Bangla filename overwrite | `app/utils.py`, `safe_filename()` | The ASCII-only sanitizer produced the same bare `.docx` for Bangla-only names. | Retain Unicode letters, marks and numbers in a bounded slug, then add a safe prefix and a fresh UUID. This also handles repeated names, slug collisions and Windows device names. |
-| Empty amount cell | `templates/application_template.docx`, fee table in `word/document.xml` | The template used `item.amount_dispaly`. | Render `item.amount_display`, which the service actually provides. |
+## Reported defects
+
+### 1. Startup failed during import · `d95cbf4`
+
+`app/services.py` imported `DocxTemplate` from `docx_tpl` when the module loaded. The installed package exposes `docxtpl`, so importing the FastAPI app raised `ModuleNotFoundError` before any route or database initialization could run. Fixing the import also unblocked the context and template tests that depended on this module. The startup integration test and a Uvicorn loopback request to `GET /health` both returned 200.
+
+### 2. The total omitted the last fee · `2684d1b`
+
+`app/utils.py` → `calculate_total()` used an iteration bound ending before the final item. A one-item request therefore produced a zero total, even though its fee row still displayed the item. Summing every item establishes one value for both rendering and persistence. The original total test covers multiple items, and the sample request integration tests compare the fee rows, displayed total, and stored amount.
+
+### 3. Amounts lost paisa · `e48bcdd`
+
+`app/utils.py` → `format_amount()` converted amounts to `int` before formatting, which truncated the fraction. The display helper now applies grouping and exactly two decimals. It keeps formatting separate from calculation so callers still have a numeric value to persist. The original tests cover fractional and whole amounts, and the integration tests check both the fee cells and total cell.
+
+### 4. Dates displayed the wrong month · `60f2581`
+
+`app/utils.py` → `format_date()` used `%M`, which means minutes. An ISO date parsed at midnight could then display a month of `00`. The helper now uses the calendar month directive `%m`. Date validation stays at the request boundary and storage keeps the canonical date. The original formatter test checks `2026-12-03` → `03/12/2026`, and generated documents are checked against their input dates.
+
+### 5. Missing addresses crashed rendering · `3b0acd2`
+
+`app/services.py` → `build_context()` called `.strip()` on an optional address. Pydantic supplied `None` when it was absent, so a valid request failed before rendering. Normalizing absent and null values to empty text preserves the optional field and the template’s existing address label. The original context test covers null, and the API tests cover omission and explicit null.
+
+### 6. Applicant names and paths were swapped · `0d3e99e`
+
+`app/db.py` → `save_document()` bound the path and name in reverse column order. Reads returned those stored values, which confused listing, made name searches unreliable, and prevented the stored path from identifying the generated file. The insert now binds each field to its own column. The original DB tests verify the stored fields and list order. The automatic date migration preserves the historical fields, and the optional repair handles confirmed old swaps separately.
+
+### 7. Bangla applicants could overwrite each other’s documents · `96e86dc`
+
+`app/utils.py` → `safe_filename()` removed everything outside ASCII letters and digits, so distinct Bangla names could both produce `.docx`. `app/services.py` → `render_document()` then wrote both requests to the same path. The filename now combines a bounded Unicode slug, a Windows-safe prefix, and a fresh UUID. A Unicode slug keeps names readable, while uniqueness still needs its own identifier because repeated names and equivalent slugs can collide. Tests cover Bangla, reserved Windows names, long input, and eight concurrent requests sharing a name.
+
+### 8. The Word Amount column was blank · `57e0a72`
+
+`templates/application_template.docx` → fee row in `word/document.xml` requested `item.amount_dispaly`, while `app/services.py` → `build_context()` supplied `amount_display`. Rendering an undefined variable left the cell blank. Correcting the template key keeps the data contract explicit and preserves the existing table loop. The original template test checks context coverage, and generated documents are opened to verify every fee and the total.
 
 ## Additional defects
 
-| Finding | Where and root cause | Implemented fix |
-| --- | --- | --- |
-| SQL injection and broken searches for apostrophes | `app/db.py`, `search_documents()` interpolated a query string into SQL. SQL wildcard characters could also change a literal name search. | Bind the term and use literal substring matching. Regression tests check binding, apostrophes, percent signs and underscores. |
-| Unicode case matching | `app/db.py`, `search_documents()` relied on SQLite's default case handling. | Normalize names to NFC and apply Unicode case folding through a deterministic SQLite function, including for decomposed accents. |
-| Remarks carryover and concurrent context sharing | `app/services.py`, `build_context()` reused a mutable default and skipped assignment when remarks were omitted. | Build a fresh context, copy any supplied seed mapping, and assign optional fields on every request. |
-| Binary floating-point artifacts | `app/utils.py`, `calculate_total()` added binary floats and could persist a value such as `0.30000000000000004`. | Parse request amounts as decimals, sum in decimal arithmetic, and convert at the existing numeric interface. Format from decimal text and round stored amounts to cents before SQL aggregation. |
-| Monthly total overflow | `app/db.py`, `monthly_report()` summed integer cents, which raised an error when a month's valid document totals exceeded SQLite's signed 64-bit range. | Use SQLite's `TOTAL` aggregate on rounded cents. The response remains a JSON number, with floating-point precision for very large totals. A regression covers a month with 10,000 high-value documents. |
-| Dropped XML characters | `app/services.py`, `render_document()` relied on the default rendering escape behavior. | Enable XML autoescaping and reject characters that Word XML cannot represent. Literal ampersands and angle brackets survive rendering. |
-| Partial and orphaned output | `app/services.py`, `render_document()` wrote directly to the final path. `app/main.py`, `generate()` left the result on disk after an insert error. | Render through a unique sibling temporary file, publish it atomically after save, and remove the completed DOCX if the database write fails. |
-| SQLite connection cleanup | `app/db.py` closed connections only after the successful statements. | Use closing contexts for every connection and transaction contexts for writes, so failures roll back and release the connection. |
-| Invalid inputs and inconsistent validation responses | `app/models.py` accepted impossible and future dates, empty line-item arrays, nonpositive and non-finite amounts, and whitespace-only required text. Some failed in the renderer. Raw non-finite values also cannot be echoed in JSON error bodies. | Validate dates, fees and required fields before generation. Trim required text explicitly before checking it. Return safe HTTP 422 details with the field location, message and error type. |
+### Search input was SQL syntax · `a4aac9d`
 
-## Mandatory features
+`app/db.py` → `search_documents()` interpolated the incoming name into SQL. An ordinary apostrophe could break the query, and characters such as percent and underscore changed matching behavior. Bound parameters let SQLite parse the statement separately from user data. Literal substring matching also preserves the expected behavior for names with those characters. Tests inspect the parameter binding and exercise apostrophes and literal wildcard characters.
 
-- Optional `reference_number` renders directly under the applicant name. Paragraph-level template tags remove the line completely when omitted.
-- Optional `currency` defaults to `BDT`. Codes are trimmed, normalized to uppercase, and checked against a local snapshot of the current ISO 4217 list. Every fee and total in Word includes the code and two decimals. The existing `/generate` response retains its unprefixed formatted `total`. [ISO 4217 maintenance agency](https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html)
-- Required names and fee descriptions must contain text. Fee amounts must be positive and finite and fit two decimal places and the supported monetary range. `application_date` is a real canonical `YYYY-MM-DD` date on or before the server's local calendar date. Validation errors leave the output directory and document rows untouched.
-- FastAPI initializes the schema during its lifespan startup. SQLite obtains a write reservation before inspecting or modifying the schema. The transaction adds `application_date` where needed, backfills it from the first ten characters of `created_at`, and indexes it. Existing IDs, names, paths, totals and timestamps are preserved. New API records store the actual application date.
-- `GET /reports/monthly?year=2026` returns twelve month objects with `month`, `document_count`, and `total_amount`. SQLite groups by application month, counts records, and sums amounts rounded to cents. Months without records have zero counts and totals.
-- Monthly totals are **nominal amounts**. BDT and USD figures can appear in the same sum. The service keeps the required monthly response shape and applies no exchange rates. The legacy schema has no currency information.
-- `GET /documents/{id}/download` serves a DOCX attachment and returns 404 for missing records or files. The path must be inside the output directory both before and after resolution. Absolute outside paths, parent traversal, and symlinks resolving outside the output directory are excluded.
+### Case-insensitive search was limited by SQLite’s default behavior · `0882c06`
 
-## Legacy data and bonuses
+`app/db.py` → `search_documents()` originally relied on SQLite’s default name comparison. Equivalent accented names in different case or Unicode composition could fail to match. The connection registers a deterministic function that normalizes to NFC and applies Unicode case folding. Tests exercise an accented name with a decomposed equivalent. This is literal substring search, with a scan cost as the table grows.
 
-- The supplied production copy had six rows, all showing the swapped name/path signature. One effective path used the bare `.docx` basename. The supplied output folder contained none of the corresponding files. All six timestamp prefixes were valid and one stored total contained a sub-cent floating-point artifact. Original fee line items are absent, so historical omitted fees cannot be reconstructed.
-- `scripts/repair_legacy.py` defaults to a read-only dry run. `--apply` requires a disposable database. It rejects the supplied path and hard links to it, takes a checked SQLite backup, swaps only confidently identified rows, and applies the changes in one transaction. Reports contain counts only. A separate copy of the actual legacy database yielded six candidates, six repaired on apply, and zero on repeat. Totals and other historical fields were preserved.
-- An optional `include_summary` flag adds a Summary paragraph. When `OPENAI_API_KEY` is set, the OpenAI Responses API supplies wording with placeholders from a fixed generic prompt. Count, currency, amount and priority are substituted locally. The provider request contains no applicant data. Missing credentials, request timeouts, HTTP errors and unusable responses use the same deterministic local text. The provider success and failure paths were tested with mocked HTTP responses. No live credential was used. `OPENAI_SUMMARY_MODEL` can override the default model. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
-- An optional `include_pdf` flag adds `pdf_path` to the generation response. Use `?format=pdf` on the download route to fetch it. The converter uses LibreOffice if available. On an interactive Windows workstation, set `DOCGEN_WORD_PDF=1` to enable the isolated desktop Word fallback when LibreOffice is absent. Conversion has a timeout and cleans its staging directory. If it fails or no converter is available, `pdf_path` is null and the DOCX remains available. Actual Word conversion and HTTP delivery produced a one-page PDF that the Windows PDF engine opened. LibreOffice delivery was tested with a simulated converter. Desktop Word is for local use because Microsoft does not support unattended Office automation as an application server dependency. [Microsoft Office automation guidance](https://learn.microsoft.com/en-us/office/client-developer/integration/considerations-unattended-automation-office-microsoft-365-for-unattended-rpa)
+### Remarks could leak between requests · `fede50b`
 
-## Running and verifying
+`app/services.py` → `build_context()` reused a mutable argument default and assigned remarks only when present. Python creates default arguments once, so later calls could reuse the same dictionary. An omitted remark could appear in another applicant’s document, and concurrent requests could mutate shared fields during rendering. Each call now builds its own mapping and assigns optional values explicitly. The original isolation test checks omitted remarks, and the concurrent API test verifies the actual files and persisted totals for each request.
 
-Run setup and tests from the repository root on Windows with Python 3.12.
+### Binary floating-point addition produced money artifacts · `f6ae0d8`
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn app.main:app
-.\.venv\Scripts\python.exe -m pytest
-```
+`app/utils.py` → `calculate_total()` added binary floats, and `app/models.py` originally accepted them directly. Values such as `0.1` and `0.2` cannot be represented exactly in binary, so the error could reach stored totals. Converting decimal strings and adding them as `Decimal` keeps decimal fee arithmetic exact for the supported input range. The numeric return interface and existing SQLite `REAL` column are retained for compatibility. The original precision regression checks the `0.1 + 0.2` case. The storage and JSON interfaces still have floating-point limits at large magnitudes.
 
-If the Windows temporary directory is restricted, pass a fresh workspace-local path with `pytest --basetemp`. For migration verification, start with a disposable copy of the supplied database named `documents.db`. For the optional repair, run `python scripts/repair_legacy.py <copy.db>` for a dry run and append `--apply` to make the backed-up repair. The supplied production copy must stay local.
+### Unescaped XML changed legitimate applicant text · `3ffe311`, `86af677`
 
-- All 12 original tests retain their logic and assertions. Public test and fixture values use fictional applicant details. The complete suite passed the 12 original and 63 new tests, with zero failures or skips. Regression coverage includes all seven sample requests, date and amount boundaries, XML and Unicode, concurrent requests, connection and write failures, migration rollback and repetition, monthly totals, download confinement, and optional summary and PDF behavior.
-- A real loopback server migrated six existing records, generated one new document, and returned 12 report rows covering seven records. Restarting kept the same records and report. The submission DOCX contained the applicant fields and reference, two correctly formatted USD fees, and the USD 40.75 total. The private local artifacts are `submission/application_new_fields.docx`, `submission/monthly_report_2026.json`, and `submission/application_new_fields.pdf`.
-- The database checksum matched the initial audit. The original copy, disposable databases, generated files and submission artifacts are excluded from Git.
+`app/services.py` → `render_document()` invoked docxtpl without autoescaping. Special characters could be interpreted as XML, which changed rendered text. Enabling autoescaping preserves ampersands and angle brackets, and Pydantic rejects control characters that Word XML cannot represent. The rendering test reads the DOCX back and compares the literal values. The API tests verify that invalid Word characters produce 422.
 
-## Deployment limitations
+### Failed writes could leave partial or orphaned files · `519a144`
 
-The API assumes trusted callers and defines no per-applicant authorization. Deploy it behind appropriate access controls and keep the output directory app-owned. Filesystem publication and a SQLite commit span two systems, so a process or machine crash between them can still require reconciliation. The assessment README remains unchanged.
+`app/services.py` → `render_document()` saved directly to the final path, and `app/main.py` → `generate()` committed SQLite after that save. A failed write could leave a partial file, and a failed insert could leave a completed file with no row. Rendering to a unique sibling temporary file and replacing the final path prevents readers from seeing a partially written DOCX. The route removes the completed DOCX if the insert fails. Tests simulate a partial Word save and an insert failure. Filesystem publication and SQLite still span two systems, so a process or machine crash between them can leave work for reconciliation.
 
-## Public Git history
+### SQLite connections could stay open after an exception · `93e5d6a`
 
-The public history replays the original changes in order with fictional applicant values in fixtures and tests. The commit timestamps record this replay. The original repository metadata was backed up locally.
+The original `app/db.py` helpers closed connections only after successful statements. An exception could skip cleanup and retain a connection or lock. The code now uses transaction contexts for writes and an explicit closing context for connection lifetime. A regression induces an integrity error and verifies that the connection is closed.
 
-## AI disclosure
+### Invalid requests reached business logic · `86af677`, `3efe4be`
 
-I used OpenAI Codex for environment setup, code audit, implementation, tests, documentation, and local verification.
+`app/models.py` allowed empty fee lists, impossible or future dates, non-finite or nonpositive fees, and blank required fields. Formatting and date parsing in `app/services.py` could then throw exceptions or produce unusable documents. Validation now happens before the route creates a file or writes SQLite. It checks canonical dates, representable Word text, normalized nonblank required text, positive finite amounts with up to two decimal places, and amount bounds. The handler in `app/main.py` returns 422 with location, error type, and message. Excluding raw inputs keeps non-finite numbers out of the error JSON. Tests cover the supplied invalid fixture, leap days, current and future dates, blank fields, and raw non-finite values and assert that invalid requests leave no file or row.
+
+### Integer cents could overflow a monthly SQL total · `1de0909`
+
+The first implementation of `app/db.py` → `monthly_report()` used an integer sum of rounded cents. A sufficiently large month could exceed SQLite’s signed 64-bit range and make the report fail. SQLite’s floating-point `TOTAL` now aggregates the per-record rounded cents in SQL and the result is divided by 100. The response shape stays the same and very large totals have floating-point precision. A regression covers 10,000 high-value documents and the existing tests cover ordinary fractional amounts and empty months.
+
+## Mandatory features and trade-offs
+
+- **Reference number** · `33b1988`. The optional field is validated as nonblank Word text when supplied. The template uses paragraph-level docxtpl tags so the whole line appears immediately below the applicant name when present and disappears when absent. Tests check adjacency in both cases.
+- **Currency** · `ea630aa`, `1569ff5`. The default is BDT. Codes are trimmed, uppercased, and checked against a local snapshot of ISO 4217. Every fee and the total in the DOCX show the code and two decimal places. The existing `/generate` `total` remains an unprefixed formatted string. Tests cover BDT by omission, USD, EUR, and invalid input. [ISO 4217 maintenance agency](https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html)
+- **Startup migration** · `41bb705`. FastAPI's lifespan calls `init_db()`. `BEGIN IMMEDIATE` reserves the write transaction before inspecting the schema, so two workers cannot both decide to add the column. The migration adds `application_date` when missing, backfills null values from `substr(created_at, 1, 10)`, and creates the index if absent. The transaction keeps schema change and backfill together. Tests cover fresh initialization, concurrent and repeated initialization, ID preservation, and rollback when an update is rejected.
+- **Monthly reporting** · `4bd4581`, `1de0909`. `GET /reports/monthly?year=2026` returns twelve entries containing `month`, `document_count`, and `total_amount`. The date predicate uses the indexed ISO date, SQLite groups and counts matching records, and a calendar join supplies empty months. Aggregating in SQL avoids transferring every row to Python. New documents are grouped by their requested application date. The small response preserves a nominal mixed-currency total, and the database does not record currency per document or apply exchange rates.
+- **Document download** · `abd5270`. `GET /documents/{id}/download` returns a Word attachment with the matching MIME type. Unknown records and missing files return 404. Lexical containment rejects absolute outside paths and parent traversal before access, and the resolved-path check rejects links leading outside the output directory. A valid stored output-relative path still works. The API tests verify attachment bytes, headers, and outside-path rejection. Deployment-level access control still protects which applicant records a caller may retrieve.
+- **Statement layout** · `edf0c8a`. The template uses tighter applicant detail spacing, a wider description column, right-aligned amounts, and bold header and total rows. The reference markers and fee loop remain in place. The submitted DOCX and PDF were regenerated through the API from the fictional request and checked for layout and content.
+
+## Bonus features and evidence
+
+### Legacy data quality · `ea072cb`
+
+The supplied database had six rows with the name/path swap signature. One effective path ended in a bare `.docx`, and one amount contained a sub-paisa precision artifact. The copy contained no historical fee line items, so missing fees could not be reconstructed. `scripts/repair_legacy.py` previews candidates read-only, rejects the supplied file and its hard links, and only swaps rows with a plausible old output path in the name column and a name-like value in the path column. Apply mode takes a checked SQLite backup before a transactional update. On a disposable copy, dry run found six candidates, apply corrected six, and a repeat changed zero. The amount artifact and other historical fields were preserved.
+
+### PDF conversion · `636046b`
+
+`include_pdf` requests conversion after the DOCX and SQLite row exist. `convert_to_pdf()` isolates converter output, imposes a timeout, checks the PDF boundary markers, then publishes the completed file. Install LibreOffice for its headless converter, or enable the opt-in desktop Word path for a local interactive Windows run. Missing or failed conversion yields a null `pdf_path` and leaves the DOCX available. Live Word conversion and HTTP download produced a one-page PDF opened by the Windows PDF engine. The suite simulates LibreOffice output and timeout. Desktop Word automation is specific to local evaluation. [Microsoft Office automation guidance](https://learn.microsoft.com/en-us/office/client-developer/integration/considerations-unattended-automation-office-microsoft-365-for-unattended-rpa)
+
+### AI summary · `fb0c4b4`
+
+`include_summary` enables a conditional Word paragraph. The OpenAI Responses request uses a fixed generic prompt with two placeholders. Count, currency, amount and priority are filled locally, so the provider request carries no applicant details. An invalid response, timeout, HTTP failure or missing key produces deterministic wording. The no-key fallback was verified through the live API. The provider success and failure cases were exercised with mocked HTTP responses. No live provider key was used. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+## Verification and submission
+
+The suite passed **75 tests**, including all 12 original tests. They remain useful as regression evidence because their logic and assertions were preserved when public fixtures were anonymized. New coverage checks SQLite migration, all seven sample requests, Word content, filename uniqueness, concurrent request isolation, SQL parameter binding, failed writes and transfers. [RUNBOOK.md](RUNBOOK.md)
+
+A live loopback run migrated six records, generated the new-fields request, and retained seven rows after restart. The saved 2026 monthly JSON matched the live response byte-for-byte. Each month’s count and nominal total was independently checked against the migrated rows. The DOCX and the one-page Word-generated PDF show the fictional applicant and reference, application date, two USD fees, and the USD 40.75 total. The data and three submission artifacts are kept locally.
+
+The API assumes trusted callers. The service has no per-applicant authorization, and the output directory must be app-owned. Deploy behind suitable access controls. The legacy production copy remained unchanged during testing.
+
+## Public history and AI disclosure
+
+The public history replays the original changes in order using fictional fixture and test values. Its timestamps record that replay. The original Git metadata is backed up locally. The original assessment README is unchanged.
+
+I used OpenAI Codex for setup, debugging, implementation, regression tests, documentation, confidentiality review, and artifact verification.

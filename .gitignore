@@ -27,6 +27,7 @@ venv/
 /output/*
 !/output/.gitkeep
 /submission/
+/private/
 *.tmp
 *.temp
 *.log
