@@ -122,6 +122,7 @@ def test_all_sample_requests(client, sample_path):
         pytest.param({"applicant_name": None}, ("applicant_name",), id="null-name"),
         pytest.param({"applicant_name": "Applicant\u0001Name"}, ("applicant_name",), id="invalid-word-character"),
         pytest.param({"currency": "US$"}, ("currency",), id="invalid-currency-code"),
+        pytest.param({"currency": "ZZZ"}, ("currency",), id="unknown-currency-code"),
     ],
 )
 def test_invalid_requests_return_422_without_creating_files_or_records(client, fields, error_location):
