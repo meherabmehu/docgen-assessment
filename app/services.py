@@ -25,6 +25,7 @@ def build_context(data, context=None):
         context["is_priority"] = False
     context["remarks"] = data.get("remarks")
     context["reference_number"] = data.get("reference_number")
+    context["currency"] = data.get("currency", "BDT")
     items = []
     for item in data["items"]:
         new_item = {}

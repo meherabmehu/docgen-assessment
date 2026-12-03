@@ -6,6 +6,7 @@ from docx import Document
 import pytest
 
 from app import db, services
+from app.models import ApplicationRequest
 from app.utils import safe_filename
 
 
@@ -130,3 +131,20 @@ def test_reference_paragraph_is_conditional_and_directly_below_the_name(monkeypa
     else:
         assert paragraphs[next_line] == "Address: Example address"
         assert all("Reference No:" not in paragraph for paragraph in paragraphs)
+
+
+@pytest.mark.parametrize(("fields", "code"), [({}, "BDT"), ({"currency": " usd "}, "USD"), ({"currency": "EUR"}, "EUR")])
+def test_every_document_amount_includes_currency(monkeypatch, tmp_path, fields, code):
+    monkeypatch.setattr(services, "OUTPUT_DIR", tmp_path)
+    request = ApplicationRequest(
+        applicant_name="Example", application_date="2026-12-01",
+        items=[{"description": "Fee", "amount": "15.75"}, {"description": "Postage", "amount": 2}],
+        **fields,
+    )
+    context = services.build_context(request.model_dump())
+    table = Document(services.render_document(context)).tables[0]
+
+    assert [table.cell(index, 1).text for index in range(1, 4)] == [
+        f"{code} 15.75", f"{code} 2.00", f"{code} 17.75",
+    ]
+    assert context["total_display"] == "17.75"

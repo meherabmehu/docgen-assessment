@@ -17,6 +17,7 @@ def _validate_word_text(value: str) -> str:
 
 WordText = Annotated[str, AfterValidator(_validate_word_text)]
 RequiredText = Annotated[WordText, StringConstraints(strip_whitespace=True, min_length=1)]
+CurrencyCode = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z]{3}$")]
 
 
 class Item(BaseModel):
@@ -31,6 +32,7 @@ class ApplicationRequest(BaseModel):
     is_priority: bool = False
     remarks: Optional[WordText] = None
     reference_number: Optional[RequiredText] = None
+    currency: CurrencyCode = "BDT"
     items: List[Item] = Field(min_length=1)
 
     @field_validator("application_date")
