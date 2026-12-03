@@ -13,8 +13,8 @@ TEMPLATE_PATH = BASE_DIR / "templates" / "application_template.docx"
 OUTPUT_DIR = BASE_DIR / "output"
 
 
-def build_context(data, context={}):
-    # NOTE: written in a hurry by the previous developer
+def build_context(data, context=None):
+    context = {} if context is None else dict(context)
     context["applicant_name"] = data["applicant_name"].strip()
     context["address"] = (data.get("address") or "").strip()
     context["application_date"] = format_date(data["application_date"])
@@ -22,8 +22,7 @@ def build_context(data, context={}):
         context["is_priority"] = True
     else:
         context["is_priority"] = False
-    if data.get("remarks"):
-        context["remarks"] = data["remarks"]
+    context["remarks"] = data.get("remarks")
     items = []
     for item in data["items"]:
         new_item = {}
