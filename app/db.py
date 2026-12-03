@@ -36,7 +36,7 @@ def save_document(applicant_name, file_path, total_amount, db_path=None):
     cur = conn.execute(
         "INSERT INTO documents (applicant_name, file_path, total_amount, created_at) "
         "VALUES (?, ?, ?, ?)",
-        (file_path, applicant_name, total_amount, datetime.now().isoformat()),
+        (applicant_name, file_path, total_amount, datetime.now().isoformat()),
     )
     conn.commit()
     new_id = cur.lastrowid
