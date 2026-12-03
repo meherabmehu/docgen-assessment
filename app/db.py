@@ -104,7 +104,7 @@ def monthly_report(year, db_path=None):
             totals AS (
                 SELECT substr(application_date, 1, 7) AS month,
                        count(*) AS document_count,
-                       sum(cast(round(total_amount * 100) AS INTEGER)) / 100.0 AS total_amount
+                       total(round(total_amount * 100)) / 100.0 AS total_amount
                 FROM documents
                 WHERE application_date BETWEEN :start AND :end
                 GROUP BY substr(application_date, 1, 7)

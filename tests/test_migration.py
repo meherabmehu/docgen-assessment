@@ -82,3 +82,19 @@ def test_monthly_aggregation_uses_application_date_and_includes_empty_months(tmp
     assert report[1] == {"month": "2026-02", "document_count": 0, "total_amount": 0}
     assert report[2] == {"month": "2026-03", "document_count": 1, "total_amount": 35.25}
     assert report[11] == {"month": "2026-12", "document_count": 1, "total_amount": 2.75}
+
+
+def test_monthly_total_does_not_overflow_when_rounded_cents_exceed_int64(tmp_path):
+    path = tmp_path / "documents.db"
+    db.init_db(path)
+    record = ("Example", "output/new.docx", 9_990_000_000_000, "2026-01-01", "2026-01-01")
+    with closing(db.get_connection(path)) as conn, conn:
+        conn.executemany(
+            "INSERT INTO documents (applicant_name, file_path, total_amount, created_at, application_date) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (record for _ in range(10_000)),
+        )
+
+    assert db.monthly_report(2026, path)[0] == {
+        "month": "2026-01", "document_count": 10_000, "total_amount": 99_900_000_000_000_000,
+    }
