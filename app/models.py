@@ -30,6 +30,7 @@ class ApplicationRequest(BaseModel):
     application_date: str
     is_priority: bool = False
     remarks: Optional[WordText] = None
+    reference_number: Optional[RequiredText] = None
     items: List[Item] = Field(min_length=1)
 
     @field_validator("application_date")

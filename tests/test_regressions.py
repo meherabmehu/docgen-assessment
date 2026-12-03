@@ -108,3 +108,25 @@ def test_failed_word_save_removes_partial_file(monkeypatch, tmp_path):
         services.render_document({"applicant_name": "Example"})
 
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("reference", [None, "YASS-123"])
+def test_reference_paragraph_is_conditional_and_directly_below_the_name(monkeypatch, tmp_path, reference):
+    monkeypatch.setattr(services, "OUTPUT_DIR", tmp_path)
+    context = services.build_context({
+        "applicant_name": "Example",
+        "address": "Example address",
+        "application_date": "2026-12-01",
+        "is_priority": False,
+        "reference_number": reference,
+        "items": [{"description": "Fee", "amount": 1}],
+    })
+    paragraphs = [
+        paragraph.text for paragraph in Document(services.render_document(context)).paragraphs
+    ]
+    next_line = paragraphs.index("Applicant Name: Example") + 1
+    if reference:
+        assert paragraphs[next_line:next_line + 2] == ["Reference No: YASS-123", "Address: Example address"]
+    else:
+        assert paragraphs[next_line] == "Address: Example address"
+        assert all("Reference No:" not in paragraph for paragraph in paragraphs)
