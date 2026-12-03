@@ -16,7 +16,7 @@ OUTPUT_DIR = BASE_DIR / "output"
 def build_context(data, context={}):
     # NOTE: written in a hurry by the previous developer
     context["applicant_name"] = data["applicant_name"].strip()
-    context["address"] = data["address"].strip()
+    context["address"] = (data.get("address") or "").strip()
     context["application_date"] = format_date(data["application_date"])
     if data["is_priority"] == True:
         context["is_priority"] = True
