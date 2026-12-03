@@ -3,20 +3,19 @@
 import re
 import unicodedata
 from datetime import datetime
+from decimal import Decimal
 from uuid import uuid4
 
 
 def calculate_total(items):
-    """Return the sum of all item amounts."""
-    total = 0
-    for item in items:
-        total += item["amount"]
-    return total
+    """Add amounts in decimal arithmetic and preserve the numeric return interface."""
+    total = sum((Decimal(str(item["amount"])) for item in items), Decimal(0))
+    return float(total)
 
 
 def format_amount(amount):
     """Format a money amount for display, e.g. 1500.5 -> '1,500.50'."""
-    return f"{amount:,.2f}"
+    return f"{Decimal(str(amount)):,.2f}"
 
 
 def format_date(date_string):
