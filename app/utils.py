@@ -20,7 +20,7 @@ def format_amount(amount):
 def format_date(date_string):
     """Convert '2026-12-03' (ISO) to '03/12/2026' (DD/MM/YYYY)."""
     d = datetime.strptime(date_string, "%Y-%m-%d")
-    return d.strftime("%d/%M/%Y")
+    return d.strftime("%d/%m/%Y")
 
 
 def safe_filename(applicant_name):
