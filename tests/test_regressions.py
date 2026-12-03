@@ -1,7 +1,9 @@
 from pathlib import PureWindowsPath
 from unittest.mock import Mock
 
-from app import db
+from docx import Document
+
+from app import db, services
 from app.utils import safe_filename
 
 
@@ -43,3 +45,22 @@ def test_document_search_handles_apostrophes_and_wildcards_literally(tmp_path):
 
     assert [record["id"] for record in db.search_documents("O'BRIEN", path)] == [target]
     assert [record["id"] for record in db.search_documents("_100%", path)] == [target]
+
+
+def test_word_render_preserves_literal_xml_characters(monkeypatch, tmp_path):
+    monkeypatch.setattr(services, "OUTPUT_DIR", tmp_path)
+    context = services.build_context({
+        "applicant_name": "Research & Development",
+        "address": "<Suite 2> & Annex",
+        "application_date": "2026-12-01",
+        "is_priority": False,
+        "remarks": "A < B & C > D",
+        "items": [{"description": "A & B", "amount": 1.5}],
+    })
+
+    rendered = Document(services.render_document(context))
+    paragraphs = [paragraph.text for paragraph in rendered.paragraphs]
+    assert "Applicant Name: Research & Development" in paragraphs
+    assert "Address: <Suite 2> & Annex" in paragraphs
+    assert "Remarks: A < B & C > D" in paragraphs
+    assert rendered.tables[0].cell(1, 0).text == "A & B"

@@ -42,7 +42,7 @@ def render_document(context):
     """Fill the Word template and save it in the output folder. Returns the path."""
     OUTPUT_DIR.mkdir(exist_ok=True)
     doc = DocxTemplate(str(TEMPLATE_PATH))
-    doc.render(context)
+    doc.render(context, autoescape=True)
     out_path = OUTPUT_DIR / safe_filename(context["applicant_name"])
     doc.save(str(out_path))
     return out_path
