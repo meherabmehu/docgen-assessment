@@ -87,3 +87,24 @@ def test_word_render_preserves_literal_xml_characters(monkeypatch, tmp_path):
     assert "Address: <Suite 2> & Annex" in paragraphs
     assert "Remarks: A < B & C > D" in paragraphs
     assert rendered.tables[0].cell(1, 0).text == "A & B"
+
+
+def test_failed_word_save_removes_partial_file(monkeypatch, tmp_path):
+    class FailingDocument:
+        def __init__(self, template_path):
+            pass
+
+        def render(self, context, *, autoescape):
+            pass
+
+        def save(self, file):
+            file.write(b"incomplete")
+            raise OSError("write failed")
+
+    monkeypatch.setattr(services, "DocxTemplate", FailingDocument)
+    monkeypatch.setattr(services, "OUTPUT_DIR", tmp_path)
+
+    with pytest.raises(OSError, match="write failed"):
+        services.render_document({"applicant_name": "Example"})
+
+    assert list(tmp_path.iterdir()) == []

@@ -21,7 +21,11 @@ def generate(request: ApplicationRequest):
     data = request.model_dump()
     context = build_context(data)
     file_path = render_document(context)
-    doc_id = db.save_document(context["applicant_name"], str(file_path), context["total"])
+    try:
+        doc_id = db.save_document(context["applicant_name"], str(file_path), context["total"])
+    except Exception:
+        file_path.unlink(missing_ok=True)
+        raise
     return {
         "id": doc_id,
         "file_path": str(file_path),

@@ -3,6 +3,7 @@
 import shutil
 import subprocess
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from docxtpl import DocxTemplate
 
@@ -40,11 +41,18 @@ def build_context(data, context=None):
 
 def render_document(context):
     """Fill the Word template and save it in the output folder. Returns the path."""
-    OUTPUT_DIR.mkdir(exist_ok=True)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     doc = DocxTemplate(str(TEMPLATE_PATH))
     doc.render(context, autoescape=True)
     out_path = OUTPUT_DIR / safe_filename(context["applicant_name"])
-    doc.save(str(out_path))
+    temporary = NamedTemporaryFile(dir=OUTPUT_DIR, suffix=".tmp", delete=False)
+    temporary_path = Path(temporary.name)
+    try:
+        with temporary:
+            doc.save(temporary)
+        temporary_path.replace(out_path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
     return out_path
 
 
