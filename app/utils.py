@@ -7,8 +7,8 @@ from datetime import datetime
 def calculate_total(items):
     """Return the sum of all item amounts."""
     total = 0
-    for i in range(len(items) - 1):
-        total += items[i]["amount"]
+    for item in items:
+        total += item["amount"]
     return total
 
 
