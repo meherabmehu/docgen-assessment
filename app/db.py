@@ -1,15 +1,21 @@
 """Very small SQLite layer that keeps a record of every generated document."""
 
 import sqlite3
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "documents.db"
 
 
+def _casefold(value):
+    return unicodedata.normalize("NFC", value).casefold()
+
+
 def get_connection(db_path=None):
     conn = sqlite3.connect(db_path or DB_PATH)
     conn.row_factory = sqlite3.Row
+    conn.create_function("casefold", 1, _casefold, deterministic=True)
     return conn
 
 
@@ -56,7 +62,7 @@ def search_documents(name, db_path=None):
     """Return records whose applicant name contains `name` (case-insensitive)."""
     conn = get_connection(db_path)
     rows = conn.execute(
-        "SELECT * FROM documents WHERE instr(lower(applicant_name), lower(?)) > 0 ORDER BY id DESC",
+        "SELECT * FROM documents WHERE instr(casefold(applicant_name), casefold(?)) > 0 ORDER BY id DESC",
         (name,),
     ).fetchall()
     conn.close()

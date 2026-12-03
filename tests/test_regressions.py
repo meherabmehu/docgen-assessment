@@ -47,6 +47,14 @@ def test_document_search_handles_apostrophes_and_wildcards_literally(tmp_path):
     assert [record["id"] for record in db.search_documents("_100%", path)] == [target]
 
 
+def test_document_search_casefolds_and_normalizes_unicode(tmp_path):
+    path = tmp_path / "unicode.db"
+    db.init_db(path)
+    target = db.save_document("Café রহমান", "unicode.docx", 1, db_path=path)
+
+    assert [record["id"] for record in db.search_documents("CAFE\u0301 রহমান", path)] == [target]
+
+
 def test_word_render_preserves_literal_xml_characters(monkeypatch, tmp_path):
     monkeypatch.setattr(services, "OUTPUT_DIR", tmp_path)
     context = services.build_context({
