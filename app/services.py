@@ -7,6 +7,7 @@ from tempfile import NamedTemporaryFile
 
 from docxtpl import DocxTemplate
 
+from app.summary import build_summary
 from app.utils import calculate_total, format_amount, format_date, safe_filename
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -38,6 +39,7 @@ def build_context(data, context=None):
     context["total"] = total
     context["total_display"] = format_amount(total)
     context["item_count"] = len(data["items"])
+    context["summary"] = build_summary(context) if data.get("include_summary") else None
     return context
 
 

@@ -40,6 +40,7 @@ class ApplicationRequest(BaseModel):
     remarks: Optional[WordText] = None
     reference_number: Optional[RequiredText] = None
     currency: CurrencyCode = "BDT"
+    include_summary: bool = False
     items: List[Item] = Field(min_length=1)
 
     @field_validator("application_date")
