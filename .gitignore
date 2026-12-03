@@ -26,6 +26,7 @@ venv/
 # Generated documents and local temporary files.
 /output/*
 !/output/.gitkeep
+/submission/
 *.tmp
 *.temp
 *.log
