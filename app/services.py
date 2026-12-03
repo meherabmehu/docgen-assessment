@@ -4,7 +4,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from docx_tpl import DocxTemplate
+from docxtpl import DocxTemplate
 
 from app.utils import calculate_total, format_amount, format_date, safe_filename
 
