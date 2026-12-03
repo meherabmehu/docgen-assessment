@@ -1,6 +1,8 @@
 from typing import Optional
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app import db
 from app.models import ApplicationRequest
@@ -9,6 +11,16 @@ from app.services import build_context, render_document
 app = FastAPI(title="Application Document Generator")
 
 db.init_db()
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request, exc: RequestValidationError):
+    # Keep raw applicant data and values such as NaN out of the JSON error body.
+    errors = [
+        {"loc": error["loc"], "msg": error["msg"], "type": error["type"]}
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 @app.get("/health")
