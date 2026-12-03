@@ -1,7 +1,9 @@
 """Helper functions used when building application documents."""
 
 import re
+import unicodedata
 from datetime import datetime
+from uuid import uuid4
 
 
 def calculate_total(items):
@@ -24,6 +26,8 @@ def format_date(date_string):
 
 
 def safe_filename(applicant_name):
-    """Build a safe .docx file name from the applicant's name."""
-    name = re.sub(r"[^A-Za-z0-9]+", "_", applicant_name).strip("_")
-    return f"{name}.docx"
+    """Use a bounded Unicode name and a fresh identifier for every document."""
+    name = unicodedata.normalize("NFC", applicant_name)
+    slug = "".join(ch if unicodedata.category(ch)[0] in "LMN" else "_" for ch in name)
+    slug = re.sub(r"_+", "_", slug).strip("_")[:48].rstrip("_")
+    return f"application_{slug or 'applicant'}_{uuid4().hex}.docx"
