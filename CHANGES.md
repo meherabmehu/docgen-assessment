@@ -45,7 +45,7 @@
 
 ## Running and verifying
 
-From the repository root on Windows with Python 3.12:
+Run setup and tests from the repository root on Windows with Python 3.12.
 
 ```powershell
 python -m venv .venv
@@ -56,8 +56,8 @@ python -m venv .venv
 
 If the Windows temporary directory is restricted, pass a fresh workspace-local path with `pytest --basetemp`. For migration verification, start with a disposable copy of the supplied database named `documents.db`. For the optional repair, run `python scripts/repair_legacy.py <copy.db>` for a dry run and append `--apply` to make the backed-up repair. The supplied production copy must stay local.
 
-- All 12 original tests retain their logic and assertions. Public test and fixture values use fictional applicant details. The complete suite passed 74 tests, with zero failures or skips. Regression coverage includes all seven sample requests, date and amount boundaries, XML and Unicode, concurrent requests, connection and write failures, migration rollback and repetition, monthly totals, download confinement, and optional summary and PDF behavior.
-- A real loopback server migrated six existing records, generated one new document, and returned 12 report rows covering seven records. Restarting kept the same records and report. The submission DOCX contained the applicant fields and reference, two correctly formatted USD fees, and the USD 40.75 total. The local submission folder contains the real DOCX, monthly JSON, and one-page PDF responses.
+- All 12 original tests retain their logic and assertions. Public test and fixture values use fictional applicant details. The complete suite passed the 12 original and 62 new tests, with zero failures or skips. Regression coverage includes all seven sample requests, date and amount boundaries, XML and Unicode, concurrent requests, connection and write failures, migration rollback and repetition, monthly totals, download confinement, and optional summary and PDF behavior.
+- A real loopback server migrated six existing records, generated one new document, and returned 12 report rows covering seven records. Restarting kept the same records and report. The submission DOCX contained the applicant fields and reference, two correctly formatted USD fees, and the USD 40.75 total. The private local artifacts are `submission/application_new_fields.docx`, `submission/monthly_report_2026.json`, and `submission/application_new_fields.pdf`.
 - The database checksum matched the initial audit. The original copy, disposable databases, generated files and submission artifacts are excluded from Git.
 
 ## Deployment limitations
@@ -68,4 +68,6 @@ The API assumes trusted callers and defines no per-applicant authorization. Depl
 
 The public history replays the original changes in order with fictional applicant values in fixtures and tests. The commit timestamps record this replay. The original repository metadata was backed up locally.
 
-AI disclosure for submission: I used OpenAI Codex for environment setup, code audit, implementation, tests, documentation, and local verification.
+## AI disclosure
+
+I used OpenAI Codex for environment setup, code audit, implementation, tests, documentation, and local verification.
