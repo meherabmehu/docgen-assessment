@@ -1,0 +1,36 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+
+# Local databases, including the supplied production copy and SQLite sidecars.
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Generated documents and local temporary files.
+/output/*
+!/output/.gitkeep
+*.tmp
+*.temp
+*.log
+*.swp
+~$*.docx
+
+# Contains the original Git metadata and local copies of private artifacts.
+/.assessment-history-backup/

@@ -1,0 +1,16 @@
+{
+  "applicant_name": "কাল্পনিক আবেদনকারী অরুণ",
+  "address": "Fictional Address bangla name",
+  "application_date": "2026-12-01",
+  "is_priority": false,
+  "items": [
+    {
+      "description": "Application fee",
+      "amount": 1500
+    },
+    {
+      "description": "Translation",
+      "amount": 800
+    }
+  ]
+}

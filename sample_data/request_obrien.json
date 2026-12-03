@@ -1,0 +1,12 @@
+{
+  "applicant_name": "Fictional O'Brien",
+  "address": "Fictional Address obrien",
+  "application_date": "2026-12-02",
+  "is_priority": false,
+  "items": [
+    {
+      "description": "Application fee",
+      "amount": 1500
+    }
+  ]
+}

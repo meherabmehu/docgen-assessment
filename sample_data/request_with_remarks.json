@@ -1,0 +1,21 @@
+{
+  "applicant_name": "Fictional Applicant Elm",
+  "address": "Fictional Address with remarks",
+  "application_date": "2026-12-03",
+  "is_priority": false,
+  "remarks": "Fictional reviewer note for the example request.",
+  "items": [
+    {
+      "description": "Application fee",
+      "amount": 1500
+    },
+    {
+      "description": "Attestation",
+      "amount": 0.1
+    },
+    {
+      "description": "Stamp",
+      "amount": 0.2
+    }
+  ]
+}

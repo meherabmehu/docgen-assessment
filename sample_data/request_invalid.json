@@ -1,0 +1,10 @@
+{
+  "applicant_name": "Fictional Applicant Birch",
+  "application_date": "2026-02-30",
+  "items": [
+    {
+      "description": "Refund",
+      "amount": -500
+    }
+  ]
+}

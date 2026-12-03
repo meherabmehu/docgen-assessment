@@ -1,0 +1,11 @@
+{
+  "applicant_name": "Fictional Applicant Cedar",
+  "application_date": "2026-11-28",
+  "is_priority": false,
+  "items": [
+    {
+      "description": "Application fee",
+      "amount": 1500
+    }
+  ]
+}

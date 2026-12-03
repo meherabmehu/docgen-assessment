@@ -1,0 +1,18 @@
+{
+  "applicant_name": "Fictional Applicant Nova",
+  "address": "Fictional Address new fields",
+  "application_date": "2026-12-02",
+  "is_priority": true,
+  "reference_number": "DEMO-REF-001",
+  "currency": "USD",
+  "items": [
+    {
+      "description": "Application fee",
+      "amount": 15
+    },
+    {
+      "description": "Express processing",
+      "amount": 25.75
+    }
+  ]
+}
