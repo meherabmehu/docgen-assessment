@@ -1,7 +1,9 @@
+import sqlite3
 from pathlib import PureWindowsPath
 from unittest.mock import Mock
 
 from docx import Document
+import pytest
 
 from app import db, services
 from app.utils import safe_filename
@@ -53,6 +55,19 @@ def test_document_search_casefolds_and_normalizes_unicode(tmp_path):
     target = db.save_document("Café রহমান", "unicode.docx", 1, db_path=path)
 
     assert [record["id"] for record in db.search_documents("CAFE\u0301 রহমান", path)] == [target]
+
+
+def test_database_connection_closes_when_an_insert_fails(monkeypatch, tmp_path):
+    path = tmp_path / "closing.db"
+    db.init_db(path)
+    connection = db.get_connection(path)
+    monkeypatch.setattr(db, "get_connection", lambda path: connection)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        db.save_document(None, "test.docx", 1, db_path=path)
+
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        connection.execute("SELECT 1")
 
 
 def test_word_render_preserves_literal_xml_characters(monkeypatch, tmp_path):
